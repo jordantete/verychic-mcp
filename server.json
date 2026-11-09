@@ -3,7 +3,16 @@
   "name": "io.github.jordantete/verychic-mcp",
   "title": "VeryChic Hotel Deals",
   "description": "Unofficial read-only MCP server for VeryChic hotel offers",
-  "version": "0.4.1",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/jordantete/verychic-mcp/main/assets/logo.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    }
+  ],
+  "version": "0.4.2",
   "websiteUrl": "https://github.com/jordantete/verychic-mcp",
   "repository": {
     "url": "https://github.com/jordantete/verychic-mcp",
@@ -14,7 +23,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "verychic-mcp",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
