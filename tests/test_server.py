@@ -3,6 +3,8 @@ import json
 import logging
 from importlib.metadata import version as pkg_version
 from pathlib import Path
+from urllib.robotparser import RobotFileParser
+from xml.etree import ElementTree
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
@@ -10,6 +12,7 @@ from starlette.testclient import TestClient
 
 from verychic_mcp import server as server_module
 from verychic_mcp.errors import NotFound
+from verychic_mcp.landing import PUBLIC_URL
 from verychic_mcp.server import LOGO_URL, _log_usage, build_server, resolve_transport
 from verychic_mcp.themes import THEME_NAMES
 
@@ -177,6 +180,46 @@ def test_root_page_links_icon():
     assert "verychic_search_offers" in r.text
     assert "verychic_offer_details" in r.text
     assert "https://testserver/mcp" in r.text
+
+
+def test_public_crawl_metadata_uses_canonical_origin_without_upstream_calls():
+    upstream = RouterClient()
+    srv = build_server(client=upstream, channel_version="26.06.18.00")
+    with TestClient(srv.streamable_http_app()) as c:
+        page = c.get("/", headers={"host": "mirror.example"})
+        robots = c.get("/robots.txt", headers={"host": "mirror.example"})
+        sitemap = c.get("/sitemap.xml", headers={"host": "mirror.example"})
+
+    assert page.status_code == robots.status_code == sitemap.status_code == 200
+    assert f'<link rel="canonical" href="{PUBLIC_URL}">' in page.text
+    assert f'<meta property="og:url" content="{PUBLIC_URL}">' in page.text
+    # Connection snippets still target the visited server, even on a mirror.
+    assert "https://mirror.example/mcp" in page.text
+    assert "text/plain" in robots.headers["content-type"]
+    assert f"Sitemap: {PUBLIC_URL}sitemap.xml" in robots.text
+    assert "application/xml" in sitemap.headers["content-type"]
+    root = ElementTree.fromstring(sitemap.content)
+    assert root.tag == "{http://www.sitemaps.org/schemas/sitemap/0.9}urlset"
+    locations = root.findall("{*}url/{*}loc")
+    assert [loc.text for loc in locations] == [PUBLIC_URL]
+    assert upstream.calls == []
+
+    policy = RobotFileParser()
+    policy.parse(robots.text.splitlines())
+    for bot in ("Googlebot", "bingbot", "OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"):
+        for path in ("/", "/sitemap.xml", "/assets/connect-claude-desktop-poster.png"):
+            assert policy.can_fetch(bot, PUBLIC_URL.rstrip("/") + path), (bot, path)
+        assert not policy.can_fetch(bot, PUBLIC_URL + "mcp")
+        assert not policy.can_fetch(bot, PUBLIC_URL + "mcp?session=example")
+
+
+@pytest.mark.parametrize("path", ["/", "/robots.txt", "/sitemap.xml"])
+def test_public_pages_support_head(path):
+    srv = build_server(client=RouterClient(), channel_version="26.06.18.00")
+    with TestClient(srv.streamable_http_app()) as c:
+        response = c.head(path)
+    assert response.status_code == 200
+    assert response.content == b""
 
 
 def test_safe_host_rejects_injection():

@@ -19,6 +19,7 @@ from starlette.responses import (
     HTMLResponse,
     PlainTextResponse,
     RedirectResponse,
+    Response,
 )
 
 from . import api
@@ -26,7 +27,7 @@ from .assets import ASSET_MEDIA_TYPES, resolve_asset
 from .discovery import get_channel_version
 from .errors import VeryChicError
 from .http_client import VeryChicClient
-from .landing import LOGO_URL, WEBSITE_URL, render_landing
+from .landing import LOGO_URL, PUBLIC_URL, WEBSITE_URL, render_landing
 from .models import OfferDetailsOut, OfferOut
 from .themes import THEME_NAMES
 
@@ -136,10 +137,28 @@ def build_server(*, client=None, channel_version=None, log_usage: bool = True) -
     async def favicon(request):  # noqa: ANN001, ANN202
         return RedirectResponse(LOGO_URL)
 
-    @mcp.custom_route("/", methods=["GET"])
+    @mcp.custom_route("/", methods=["GET", "HEAD"])
     async def index(request):  # noqa: ANN001, ANN202
         host = _safe_host(request.headers.get("host"))
         return HTMLResponse(render_landing(f"https://{host}/mcp"))
+
+    @mcp.custom_route("/robots.txt", methods=["GET", "HEAD"])
+    async def robots(request):  # noqa: ANN001, ANN202
+        return PlainTextResponse(
+            "User-agent: *\nDisallow: /mcp\nAllow: /\n\n"
+            f"Sitemap: {PUBLIC_URL}sitemap.xml\n"
+        )
+
+    @mcp.custom_route("/sitemap.xml", methods=["GET", "HEAD"])
+    async def sitemap(request):  # noqa: ANN001, ANN202
+        # Only canonical, indexable pages belong here, not the MCP transport.
+        return Response(
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            f"  <url><loc>{PUBLIC_URL}</loc></url>\n"
+            "</urlset>\n",
+            media_type="application/xml",
+        )
 
     # The landing's demo video + poster are served here with the correct
     # Content-Type (GitHub raw serves .mp4 as application/octet-stream + nosniff,
