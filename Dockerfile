@@ -11,6 +11,9 @@ RUN pip install --no-cache-dir .
 COPY assets ./assets
 
 ENV PORT=8000
+# Tools run in worker threads; glibc gives concurrent threads their own malloc arena,
+# and each one kept a search's ~14 MB peak for good, until the machine ran out of memory.
+ENV MALLOC_ARENA_MAX=1
 EXPOSE 8000
 
 # Transport HTTP distant ; l'hébergeur fournit $PORT.
