@@ -43,17 +43,24 @@ class VeryChicClient:
                 self._sleep(wait)
         self._last = self._clock()
 
-    def get_json(self, url: str, params: dict | None = None):
+    def _get(self, url: str, params: dict | None):
         self._respect_rate_limit()
-        resp = self._session.get(url, params=params, timeout=self._timeout)
+        try:
+            resp = self._session.get(url, params=params, timeout=self._timeout)
+        except OSError as exc:  # curl_cffi's timeout and connection errors subclass OSError
+            raise UpstreamError(
+                "VeryChic did not respond in time or the connection failed. Try again in a moment."
+            ) from exc
         classify_block(resp.status_code, dict(resp.headers), resp.text or "")
+        return resp
+
+    def get_json(self, url: str, params: dict | None = None):
+        resp = self._get(url, params)
         try:
             return resp.json()
         except Exception as exc:
             raise UpstreamError("Non-JSON response from VeryChic.") from exc
 
     def get_text(self, url: str, params: dict | None = None) -> str:
-        self._respect_rate_limit()
-        resp = self._session.get(url, params=params, timeout=self._timeout)
-        classify_block(resp.status_code, dict(resp.headers), resp.text or "")
+        resp = self._get(url, params)
         return resp.text or ""

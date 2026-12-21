@@ -24,7 +24,10 @@ class FakeSession:
 
     def get(self, url, params=None, timeout=None):
         self.calls.append((url, params, timeout))
-        return self._responses.pop(0)
+        resp = self._responses.pop(0)
+        if isinstance(resp, Exception):
+            raise resp
+        return resp
 
 
 def test_classify_block_cloudflare():
@@ -59,6 +62,15 @@ def test_get_json_raises_on_404():
     client = VeryChicClient(session=sess, sleep=lambda s: None)
     with pytest.raises(NotFound):
         client.get_json("https://x/missing")
+
+
+@pytest.mark.parametrize("method", ["get_json", "get_text"])
+def test_network_failure_becomes_actionable_upstream_error(method):
+    # curl_cffi's timeout and connection errors are OSError subclasses
+    sess = FakeSession([TimeoutError("curl: (28) Operation timed out after 25001 ms")])
+    client = VeryChicClient(session=sess, sleep=lambda s: None)
+    with pytest.raises(UpstreamError, match="did not respond"):
+        getattr(client, method)("https://x/slow")
 
 
 def test_rate_limit_sleeps_between_calls():
